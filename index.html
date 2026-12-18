@@ -164,11 +164,14 @@ async function fetchMissing(){
  for(let n=0;n<todo.length;n++){
   const [a,b,k]=todo[n];setStatus(`Fetching real routes (${n+1} of ${todo.length})...`);
   try{
-   const r=await fetch("https://api.openrouteservice.org/v2/directions/driving-car/json",{method:"POST",headers:{"Authorization":orsKey,"Content-Type":"application/json"},body:JSON.stringify({coordinates:[[P[a][3],P[a][2]],[P[b][3],P[b][2]]],radiuses:[-1,-1]})});
+   const base="https://api.openrouteservice.org/v2/directions/driving-car";
+   let r=null;
+   try{r=await fetch(`${base}?api_key=${encodeURIComponent(orsKey)}&start=${P[a][3]},${P[a][2]}&end=${P[b][3]},${P[b][2]}`)}catch(x){}
+   if(!r||r.status==404||r.status==400)r=await fetch(base+"/json",{method:"POST",headers:{"Authorization":orsKey,"Content-Type":"application/json"},body:JSON.stringify({coordinates:[[P[a][3],P[a][2]],[P[b][3],P[b][2]]],radiuses:[-1,-1]})});
    if(r.status==401||r.status==403){todo.forEach(t=>bad.add(t[2]));setStatus("Key rejected. Check it and save it again. Showing estimates.");break}
    if(r.status==429){todo.forEach(t=>bad.add(t[2]));setStatus("Rate limit reached. Showing estimates; save the key again in a minute to retry.");break}
    if(!r.ok){let m="";try{const e=(await r.json()).error;m=typeof e=="string"?e:(e&&e.message)||""}catch(x){}throw new Error("HTTP "+r.status+(m?" - "+m:""))}
-   const s=(await r.json()).routes[0].summary;
+   const j=await r.json(),s=j.features?j.features[0].properties.summary:j.routes[0].summary;
    cache[k]={km:s.distance/1000,min:s.duration/60};saveCache();
   }catch(e){bad.add(k);errs.push(P[a][0]+" to "+P[b][0]+": "+(e&&e.message?e.message:"unknown error")+(e instanceof TypeError?" (the browser blocked the request: check your connection, ad blocker or privacy extension)":""))}
   await new Promise(r=>setTimeout(r,1600));
