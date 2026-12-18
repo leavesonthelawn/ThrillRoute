@@ -36,6 +36,27 @@ button.icon{padding:2px 8px;min-width:38px;min-height:38px}
 .stat span{display:block;margin-top:4px;font-size:10.5px;font-weight:600;letter-spacing:.09em;text-transform:uppercase;color:var(--muted)}
 .stat:nth-child(3){order:-1}
 .stat:nth-child(3) b{color:var(--cyan)}
+.stat.cost{order:-1}
+.stat.cost b{color:var(--green)}
+.tabs{display:flex;gap:6px;margin:4px 0 12px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:4px}
+.tabs button{flex:1;border:0;background:transparent;color:var(--muted);font-weight:600;min-height:40px;border-radius:10px}
+.tabs button[aria-pressed=true]{background:var(--cyan-bg);color:var(--cyan-ink)}
+.csec{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:12px}
+.csec h2{font-size:18px;margin-bottom:4px}
+.csec .hint{color:var(--muted);font-size:13px;margin:0 0 10px}
+.crow{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:10px 0;border-top:1px solid var(--line)}
+.crow:first-of-type{border-top:0}
+.crow .cn{flex:1 1 180px;min-width:0;font-weight:600;font-size:15px}
+.crow .cn small{display:block;color:var(--muted);font-weight:400;font-size:12px;margin-top:2px}
+.crow input[type=number]{width:120px;font:inherit;font-size:15px;min-height:42px;border:1px solid var(--line);border-radius:12px;background:var(--raised);color:var(--ink);padding:6px 12px}
+.crow label.chk{display:flex;align-items:center;gap:6px;font-size:14px;color:var(--ink)}
+.ftxt{width:100%;font:inherit;font-size:15px;min-height:42px;border:1px solid var(--line);border-radius:12px;background:var(--raised);color:var(--ink);padding:6px 12px}
+.csec>button[data-act=fadd]{margin-top:8px;border:1.5px dashed var(--cyan);background:var(--cyan-bg);color:var(--cyan-ink);font-weight:600;width:100%}
+.crow .out{margin-left:auto;font-weight:700;font-family:"Poppins",system-ui,sans-serif;min-width:70px;text-align:right}
+.csum{display:grid;grid-template-columns:1fr auto;gap:6px 12px;font-size:15px}
+.csum .tot{font-family:"Poppins",system-ui,sans-serif;font-weight:700;font-size:20px;color:var(--green);border-top:1px solid var(--line);padding-top:10px;margin-top:4px}
+.csum span:nth-child(even){text-align:right;font-weight:600}
+.cur select{font:inherit;min-height:40px;border:1px solid var(--line);border-radius:10px;background:var(--raised);color:var(--ink);padding:4px 10px}
 .actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:10px}
 .actions button{width:100%}
 .keybar{min-height:1.2em;margin:0 0 4px;font-size:12px;color:var(--muted)}
@@ -110,7 +131,9 @@ footer{font-size:12px;color:var(--muted);margin-top:8px}
     </div>
     <p class="keybar"><span id="status" role="status"></span></p>
     <p class="notice" id="notice" role="status"></p>
+    <div class="tabs" role="group" aria-label="View"><button data-act="tab" data-v="plan" aria-pressed="true">🗓️ Plan</button><button data-act="tab" data-v="costs" aria-pressed="false">💰 Costs</button></div>
     <div id="days"></div>
+    <div id="costs" hidden></div>
     <footer>Legs marked "live route" come from OpenRouteService (driving-car, no live traffic). Legs marked "estimate" are straight-line × 1.2 at 95 km/h (about 60 mph) and appear when a lookup fails. Routes are cached in your browser, so each leg is fetched once. Hotel and address search and routing use data © OpenStreetMap contributors, via openrouteservice.</footer>
   </main>
   <aside class="mapcol">
@@ -359,6 +382,65 @@ let refocus=null;
 const opts=(q="")=>{const T=nz(q).split(/\s+/).filter(Boolean);const g={};P.forEach((p,i)=>{if(T.length){const t=nz(p[0]+" "+p[1]);if(!T.every(w=>t.includes(w)))return}const k=p[5]=="h"?"-|My places":p[5]=="a"?"0|Airports":(p[5]=="s"?"2|":"1|")+p[1];(g[k]=g[k]||[]).push(i)});
  if(g["0|Airports"])g["0|Airports"].sort((a,b)=>P[a][0].localeCompare(P[b][0]));
  return Object.keys(g).sort().map(k=>{const s=k.slice(2),st=k[0]=="2";return `<optgroup label="${k[0]=="-"?"My places":k[0]=="0"?"Airports":st?"Stops: "+s:s}">${g[k].map(i=>`<option value="${i}">${esc(P[i][0])}${P[i][4]?" ("+P[i][4]+")":""}</option>`).join("")}</optgroup>`}).join("")};
+/* ---------- costs ---------- */
+const CURS=["$","£","€"];
+const defCosts=()=>({cur:"$",car:{total:"",people:"1"},tix:{},nights:{},flights:[]});
+let costs=defCosts(),view="plan";
+const nv=v=>{const n=parseFloat(v);return isFinite(n)&&n>0?Math.min(n,1e7):0};
+const cleanCosts=o=>{const c=defCosts();if(!o||typeof o!=="object")return c;
+ if(CURS.includes(o.cur))c.cur=o.cur;
+ if(o.car&&typeof o.car==="object"){c.car.total=nv(o.car.total)?String(nv(o.car.total)):"";c.car.people=String(Math.max(1,Math.min(50,Math.round(nv(o.car.people))||1)))}
+ if(o.tix&&typeof o.tix==="object")Object.keys(o.tix).slice(0,300).forEach(k=>{if(nv(o.tix[k]))c.tix[k]=String(nv(o.tix[k]))});
+ if(o.nights&&typeof o.nights==="object")Object.keys(o.nights).slice(0,60).forEach(k=>{const n=o.nights[k];if(n&&/^\d+$/.test(k)&&(nv(n.price)||n.shared))c.nights[k]={price:nv(n.price)?String(nv(n.price)):"",shared:!!n.shared}});
+ if(Array.isArray(o.flights))c.flights=o.flights.slice(0,20).filter(f=>f&&typeof f==="object").map(f=>({label:String(f.label||"").slice(0,60),price:nv(f.price)?String(nv(f.price)):""}));
+ return c};
+try{costs=cleanCosts(JSON.parse(localStorage.getItem(KEY+"-costs")))}catch(e){}
+const saveCosts=()=>{try{localStorage.setItem(KEY+"-costs",JSON.stringify(costs))}catch(e){}};
+const m0=n=>costs.cur+Math.round(n).toLocaleString("en-US");
+const m2=n=>costs.cur+n.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
+function costModel(){
+ const tix=new Map();
+ days.forEach(d=>{new Set(d.filter(i=>P[i][5]=="p")).forEach(i=>{const n=P[i][0];tix.set(n,(tix.get(n)||0)+1)})});
+ const tl=[...tix].map(([name,n])=>{const price=nv(costs.tix[name]);return{name,days:n,price,sub:price*n}});
+ const tixSum=tl.reduce((a,t)=>a+t.sub,0);
+ const car=nv(costs.car.total),ppl=Math.max(1,Math.round(nv(costs.car.people))||1),carPP=car/ppl;
+ const nl=days.map((d,di)=>{const n=costs.nights[di]||{},price=nv(n.price),shared=!!n.shared;return{di,price,shared,pp:shared?price/2:price}});
+ const hotelSum=nl.reduce((a,n)=>a+n.pp,0);
+ const fl=costs.flights.map((f,i)=>({i,label:f.label,pp:nv(f.price)})),flightSum=fl.reduce((a,f)=>a+f.pp,0);
+ return{tl,tixSum,car,ppl,carPP,nl,hotelSum,fl,flightSum,total:tixSum+carPP+hotelSum+flightSum}}
+function costStat(){
+ const c=costModel();const old=document.querySelector("#stats .cost");if(old)old.remove();
+ if(c.total>0)$("stats").insertAdjacentHTML("beforeend",`<div class="stat cost"><b>${m0(c.total)}</b><span>cost per person</span></div>`);
+}
+function costOut(){
+ const c=costModel(),set=(id,t)=>{const e=$(id);if(e)e.textContent=t};
+ c.tl.forEach((t,i)=>set("co-tix"+i,m2(t.sub)));
+ set("co-car",m2(c.carPP));
+ c.nl.forEach(n=>set("co-n"+n.di,m2(n.pp)));
+ set("cs-fl",m2(c.flightSum));
+ set("cs-tix",m2(c.tixSum));set("cs-car",m2(c.carPP));set("cs-hot",m2(c.hotelSum));set("cs-tot",m2(c.total));
+ costStat();
+}
+function renderCosts(force){
+ const el=$("costs");if(!el||el.hidden)return;
+ if(!force&&el.contains(document.activeElement))return;
+ const c=costModel();
+ const tix=c.tl.length?c.tl.map((t,i)=>`<div class="crow"><div class="cn">${esc(t.name)}<small>${t.days} day${t.days==1?"":"s"} in your trip</small></div><input type="number" min="0" step="any" inputmode="decimal" placeholder="0" data-cost="tix" data-k="${esc(t.name)}" value="${esc(costs.tix[t.name]||"")}" aria-label="Ticket price per person for ${esc(t.name)}"><span class="out" id="co-tix${i}">${m2(t.sub)}</span></div>`).join(""):'<p class="empty">Add some parks to your trip and they will appear here.</p>';
+ const hot=days.map((d,di)=>{const n=costs.nights[di]||{},last=d.length?d[d.length-1]:null,dt=dateOf(di);
+  return `<div class="crow"><div class="cn">Night of Day ${di+1}${dt?` · ${DN[dt.getDay()]} ${dt.getDate()} ${MN[dt.getMonth()]}`:""}<small>${last!==null&&P[last][5]=="h"?"🏨 "+esc(P[last][0]):"Leave blank if you are not paying for a hotel"}</small></div><input type="number" min="0" step="any" inputmode="decimal" placeholder="0" data-cost="night" data-d="${di}" value="${esc(n.price||"")}" aria-label="Hotel price for the night of day ${di+1}"><label class="chk"><input type="checkbox" data-cost="shared" data-d="${di}" ${n.shared?"checked":""}> Shared by two</label><span class="out" id="co-n${di}">${m2(c.nl[di].pp)}</span></div>`}).join("");
+ const fls=c.fl.map(f=>`<div class="crow"><div class="cn"><input type="text" class="ftxt" maxlength="60" placeholder="e.g. London to Orlando, return" data-cost="flabel" data-i="${f.i}" value="${esc(f.label)}" aria-label="Flight description"></div><input type="number" min="0" step="any" inputmode="decimal" placeholder="0" data-cost="fprice" data-i="${f.i}" value="${esc(costs.flights[f.i].price)}" aria-label="Flight price per person"><button class="icon del" data-act="frm" data-i="${f.i}" aria-label="Remove flight">✕</button></div>`).join("");
+ el.innerHTML=`<section class="csec"><h2>Costs</h2><p class="hint">Fill in what you know. Blank means zero. Totals are shown per person in the header and the saved image.</p><div class="cur">Currency: <select data-cost="cur" aria-label="Currency">${CURS.map(x=>`<option${x==costs.cur?" selected":""}>${x}</option>`).join("")}</select></div></section>
+ <section class="csec"><h2>🎢 Park tickets</h2><p class="hint">Price per person, per day at that park.</p>${tix}</section>
+ <section class="csec"><h2>✈️ Flights</h2><p class="hint">Price per person for each flight booking, for example your return flights.</p>${fls}<button data-act="fadd" ${costs.flights.length>=20?"disabled":""}>+ Add flight</button></section>
+ <section class="csec"><h2>🚗 Car hire</h2><p class="hint">Total cost of the hire, split between everyone sharing it.</p><div class="crow"><div class="cn">Total car hire cost</div><input type="number" min="0" step="any" inputmode="decimal" placeholder="0" data-cost="car" data-f="total" value="${esc(costs.car.total)}" aria-label="Total car hire cost"></div><div class="crow"><div class="cn">Number of people splitting it</div><input type="number" min="1" max="50" step="1" inputmode="numeric" data-cost="car" data-f="people" value="${esc(costs.car.people)}" aria-label="People splitting the car hire"><span class="out" id="co-car">${m2(c.carPP)}</span></div></section>
+ <section class="csec"><h2>🏨 Hotels</h2><p class="hint">Room price per night. Tick "Shared by two" to count half the price for you.</p>${hot||'<p class="empty">Add a day to enter hotel prices.</p>'}</section>
+ <section class="csec"><h2>Your cost per person</h2><div class="csum"><span>Park tickets</span><span id="cs-tix">${m2(c.tixSum)}</span><span>Flights</span><span id="cs-fl">${m2(c.flightSum)}</span><span>Car hire</span><span id="cs-car">${m2(c.carPP)}</span><span>Hotels</span><span id="cs-hot">${m2(c.hotelSum)}</span><span class="tot">Total</span><span class="tot" id="cs-tot">${m2(c.total)}</span></div></section>`;
+}
+function setView(v){
+ view=v;$("days").hidden=v!="plan";$("costs").hidden=v!="costs";
+ document.querySelectorAll(".tabs button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.v==v)));
+ if(v=="costs")renderCosts();
+}
 function render(){
  let total=0,tmin=0,parks=0,h="";
  days.forEach((d,di)=>{
@@ -387,7 +469,7 @@ function render(){
  if(!days.length)h=`<p class="empty">Your trip has no days. Add a day to start planning.</p>`;
  $("days").innerHTML=h;
  $("stats").innerHTML=`<div class="stat"><b>${days.length}</b><span>days</span></div><div class="stat"><b>${parks}</b><span>stops</span></div><div class="stat"><b>${[...new Set(days.flat())].reduce((a,i)=>a+P[i][4],0)}</b><span>coaster credits</span></div><div class="stat"><b>${num(total*.621371)} mi</b><span>${num(total)} km</span></div><div class="stat"><b>${total?fm(tmin).replace("~",""):"0m"}</b><span>drive time</span></div>`;
- map();fetchMissing();
+ costStat();renderCosts();map();fetchMissing();
  if(refocus!==null){const q=$("q"+refocus);refocus=null;if(q)q.focus()}
 }
 function dec(s){let i=0,la=0,lo=0,out=[];while(i<s.length){let b,sh=0,r=0;do{b=s.charCodeAt(i++)-63;r|=(b&31)<<sh;sh+=5}while(b>=32);la+=(r&1)?~(r>>1):r>>1;sh=0;r=0;do{b=s.charCodeAt(i++)-63;r|=(b&31)<<sh;sh+=5}while(b>=32);lo+=(r&1)?~(r>>1):r>>1;const p=la/1e5,q=lo/1e5;out.push(Math.abs(p)<Math.abs(q)?[q,p]:[p,q])}return out}
@@ -441,7 +523,7 @@ async function fetchMissing(){
  else if(status.startsWith("Fetching"))setStatus("Live routes loaded.");
  render();
 }
-const palette=()=>{const cs=getComputedStyle(document.documentElement),o={};["bg","land","surface","raised","ink","muted","line","cyan","cyan-ink","cyan-bg","amber","amber-ink","amber-bg"].forEach(n=>o[n]=cs.getPropertyValue("--"+n).trim());return o};
+const palette=()=>{const cs=getComputedStyle(document.documentElement),o={};["bg","land","surface","raised","ink","muted","line","cyan","cyan-ink","cyan-bg","amber","amber-ink","amber-bg","green","green-bg"].forEach(n=>o[n]=cs.getPropertyValue("--"+n).trim());return o};
 const fmtDate=dt=>`${DN[dt.getDay()]} ${dt.getDate()} ${MN[dt.getMonth()]} ${dt.getFullYear()}`;
 const legText=(a,b)=>{const k=dist(a,b);return fmt(k)+(k<3?"":" · "+fm(mins(a,b,k)))};
 const num=n=>Math.round(n).toLocaleString("en-US");
@@ -458,12 +540,15 @@ function tripModel(){
   if(d.length)last=d[d.length-1];
   out.push({di,date:dt?fmtDate(dt):"",items,dc:[...new Set(d)].reduce((a,i)=>a+P[i][4],0)});
  });
- return{days:out,total,tmin,credits,stops:days.flat().length};
+ const cm=costModel();
+ return{days:out,total,tmin,credits,stops:days.flat().length,cost:cm.total,cm};
 }
 const driveTxt=M=>M.total?fm(M.tmin).replace("~",""):"0 min";
-const sumLine=M=>`${M.days.length} day${M.days.length==1?"":"s"} · ${M.stops} stop${M.stops==1?"":"s"} · ${M.credits} coaster credit${M.credits==1?"":"s"} · ${num(M.total*.621371)} mi (${num(M.total)} km) · ${driveTxt(M)} driving`;
+const sumLine=M=>`${M.days.length} day${M.days.length==1?"":"s"} · ${M.stops} stop${M.stops==1?"":"s"} · ${M.credits} coaster credit${M.credits==1?"":"s"} · ${num(M.total*.621371)} mi (${num(M.total)} km) · ${driveTxt(M)} driving${M.cost>0?" · "+m0(M.cost)+" per person":""}`;
 function textDetails(){
- const M=tripModel(),L=["ThrillRoute - USA Road Trip Planning",sumLine(M),""];
+ const M=tripModel(),L=["ThrillRoute - USA Road Trip Planning",sumLine(M)];
+ if(M.cost>0)L.push("Cost per person: tickets "+m2(M.cm.tixSum)+", flights "+m2(M.cm.flightSum)+", car hire "+m2(M.cm.carPP)+", hotels "+m2(M.cm.hotelSum)+" = "+m2(M.cost));
+ L.push("");
  M.days.forEach(D=>{
   L.push("Day "+(D.di+1)+(D.date?" - "+D.date:""));
   if(!D.items.length)L.push("  (no stops yet)");
@@ -481,7 +566,7 @@ const note=t=>{const n=$("notice");if(!n)return;n.textContent=t;clearTimeout(not
 function dl(blob,name){const u=URL.createObjectURL(blob),a=document.createElement("a");a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000)}
 function exportTrip(){
  const used=[...new Set(days.flat().filter(i=>i>=NBASE))].map(i=>({name:P[i][0],region:P[i][1],lat:P[i][2],lon:P[i][3]}));
- const o={app:"ThrillRoute",version:2,startDate:startDate||"",custom:used,days:days.map(d=>d.map(i=>P[i][0]))};
+ const o={app:"ThrillRoute",version:3,startDate:startDate||"",custom:used,costs,days:days.map(d=>d.map(i=>P[i][0]))};
  dl(new Blob([JSON.stringify(o,null,2)],{type:"application/json"}),"thrillroute-trip"+(startDate?"-"+startDate:"")+".json");
  note("Trip exported.");
 }
@@ -495,6 +580,7 @@ function importTrip(text){
  if(!nd.flat().length)return note("None of the stops in that file are in ThrillRoute's list.");
  if(days.flat().length&&!confirm("Replace your current trip with the imported one?"))return;
  days=nd;
+ costs=cleanCosts(o&&o.costs);saveCosts();
  startDate=o&&typeof o.startDate==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(o.startDate)?o.startDate:"";
  try{localStorage.setItem(KEY+"-start",startDate)}catch(e){}
  save();render();
@@ -539,11 +625,11 @@ async function buildImage(){
  let tx=pad+28;
  if(lok){const lh=hh-34,lw=lh*logo.naturalWidth/logo.naturalHeight;x.drawImage(logo,pad+28,pad+17,lw,lh);tx=pad+28+lw+28}
  else{x.fillStyle=L.ink;x.font=`700 44px ${HF}`;x.fillText("ThrillRoute",pad+28,pad+80)}
- const st=[[String(M.credits),"coaster credits",1],[String(M.days.length),"days"],[String(M.stops),"stops"],[num(M.total*.621371)+" mi",num(M.total)+" km"],[driveTxt(M),"drive time"]];
+ const st=[[String(M.credits),"coaster credits",1],...(M.cost>0?[[m0(M.cost),"per person",2]]:[]),[String(M.days.length),"days"],[String(M.stops),"stops"],[num(M.total*.621371)+" mi",num(M.total)+" km"],[driveTxt(M),"drive time"]];
  const cw=Math.min(150,(iw-28-(tx-pad)-20)/st.length),sx=W-pad-20-st.length*cw;
  st.forEach(([v,l,hl],i)=>{
   const cx=sx+i*cw+cw/2;x.textAlign="center";
-  x.fillStyle=hl?L.cyan:L.ink;x.font=`700 30px ${HF}`;x.fillText(v,cx,pad+hh/2+2);
+  x.fillStyle=hl==2?L.green:hl?L.cyan:L.ink;x.font=`700 30px ${HF}`;x.fillText(v,cx,pad+hh/2+2);
   x.fillStyle=L.muted;x.font=`600 11px ${BF}`;try{x.letterSpacing="1px"}catch(e){}x.fillText(l.toUpperCase(),cx,pad+hh/2+26);try{x.letterSpacing="0px"}catch(e){}
  });
  x.textAlign="left";
@@ -632,7 +718,17 @@ function pickPlace(d,i){
  const id=addCustom(r);if(id<0){note("That place is outside the map area or the saved-places limit was reached.");return}
  days[d].push(id);gsearch=null;save();render();
 }
+function costInput(e){
+ const t=e.target;if(!t.dataset||!t.dataset.cost)return false;
+ const k=t.dataset.cost;
+ if(k=="tix"){if(nv(t.value))costs.tix[t.dataset.k]=t.value;else delete costs.tix[t.dataset.k]}
+ else if(k=="car")costs.car[t.dataset.f]=t.value;
+ else if(k=="flabel"||k=="fprice"){const f=costs.flights[+t.dataset.i];if(!f)return true;if(k=="flabel")f.label=t.value;else f.price=t.value}
+ else if(k=="night"||k=="shared"){const di=t.dataset.d,n=costs.nights[di]||(costs.nights[di]={price:"",shared:false});if(k=="night")n.price=t.value;else n.shared=t.checked;if(!nv(n.price)&&!n.shared)delete costs.nights[di]}
+ else if(k=="cur"){costs.cur=CURS.includes(t.value)?t.value:"$";saveCosts();$("costs").contains(document.activeElement)&&document.activeElement.blur();renderCosts();costOut();return true}
+ saveCosts();costOut();return true}
 document.addEventListener("input",e=>{
+ if(e.target.dataset&&e.target.dataset.cost&&e.target.type!=="checkbox"&&e.target.tagName!=="SELECT"){costInput(e);return}
  const t=e.target;if(!t.matches||!t.matches("input[data-q]"))return;
  const d=t.dataset.q,sel=$("sel"+d);
  sel.innerHTML=opts(t.value);
@@ -646,6 +742,7 @@ document.addEventListener("keydown",e=>{
  if(!b.disabled){refocus=t.dataset.q;b.click()}
 });
 document.addEventListener("change",e=>{
+ if(e.target.dataset&&e.target.dataset.cost&&(e.target.type==="checkbox"||e.target.tagName==="SELECT")){costInput(e);return}
  if(!e.target||e.target.id!=="startdate")return;
  startDate=e.target.value||"";
  try{localStorage.setItem(KEY+"-start",startDate)}catch(x){}
@@ -655,15 +752,19 @@ document.addEventListener("click",e=>{
  const b=e.target.closest("button[data-act]");if(!b)return;
  const a=b.dataset.act,d=+b.dataset.d,p=+b.dataset.p;
  if(["export","import","img","share","copy","gomap"].includes(a)){tools(a);return}
+ if(a=="tab"){setView(b.dataset.v);return}
+ if(a=="fadd"){if(costs.flights.length<20)costs.flights.push({label:"",price:""});saveCosts();renderCosts(true);costOut();const l=document.querySelectorAll("#costs .ftxt");if(l.length)l[l.length-1].focus();return}
+ if(a=="frm"){costs.flights.splice(+b.dataset.i,1);saveCosts();renderCosts(true);costOut();return}
  if(a=="pfind"){findPlace(d);return}
  if(a=="pick"){pickPlace(d,+b.dataset.i);return}
  if(a=="rmday"||a=="addday")gsearch=null;
+ if(a=="rmday"){const nn={};Object.keys(costs.nights).forEach(k=>{k=+k;if(k<d)nn[k]=costs.nights[k];else if(k>d)nn[k-1]=costs.nights[k]});costs.nights=nn;saveCosts()}
  if(a=="addday")days.push([]);
  else if(a=="rmday")days.splice(d,1);
  else if(a=="add"){const v=$("sel"+d).value;if(v==="")return;days[d].push(+v)}
  else if(a=="rm")days[d].splice(p,1);
  else if(a=="up"||a=="down"){const q=a=="up"?p-1:p+1,t=days[d][p];days[d][p]=days[d][q];days[d][q]=t}
- else if(a=="reset"){if(days.flat().length&&!confirm("Clear your whole trip?"))return;days=[[]]}
+ else if(a=="reset"){if(days.flat().length&&!confirm("Clear your whole trip?"))return;days=[[]];costs={...defCosts(),cur:costs.cur};saveCosts()}
  save();
  const sel=a=="add"?$("sel"+d).value:null;render();
  if(sel!==null)$("sel"+d).value=sel;
