@@ -45,7 +45,7 @@ select{font:inherit;min-height:36px;border:1px solid var(--line);border-radius:8
 .shield{background:var(--amber);color:#1b1500;font-weight:700;border-radius:6px 6px 14px 14px;padding:2px 12px 3px;white-space:nowrap}
 .leg.over .shield{background:var(--sign);color:#fff}
 .leg span.t{color:var(--muted)}.leg{flex-wrap:wrap}.keybar{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;margin-bottom:14px;font-size:14px}.keybar input{flex:1;min-width:180px;min-height:36px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);padding:4px 8px;font:inherit}.keybar a{color:var(--sign);font-weight:600}#status{color:var(--muted);width:100%}.leg a{color:var(--sign);font-weight:600}.leg input{width:90px;min-height:34px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);padding:4px 8px;font:inherit}button.sm{min-height:28px;padding:1px 8px;font-size:13px}
-.add{display:flex;gap:8px;margin-top:10px}
+.add{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.add input{flex:1 1 100%;min-height:36px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);padding:4px 10px;font:inherit}.add input:focus-visible{outline:3px solid var(--amber);outline-offset:2px}button:disabled{opacity:.45;cursor:default}
 .empty{color:var(--muted);font-size:14px;margin:4px 0 6px}
 .toolbar{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px}
 footer{font-size:13px;color:var(--muted);margin-top:8px}
@@ -284,7 +284,9 @@ const mins=(a,b,k)=>{const c=cache[pk(a,b)];return c&&!(pk(a,b) in ov)?c.min:k/9
 function legHTML(a,b,over){
  const key=pk(a,b),k=dist(a,b),mine=key in ov;
  return `<div class="leg${over?" over":""}"><span class="shield">${fmt(k)}</span><span class="t">${k<3?"":fm(mins(a,b,k))+" · "}${mine?"your figure":cache[key]?"live route":"estimate"}${over?" · overnight from "+P[a][0]:""}</span></div>`}
-const opts=()=>{const g={};P.forEach((p,i)=>{const k=p[5]=="a"?"0|Airports":(p[5]=="s"?"2|":"1|")+p[1];(g[k]=g[k]||[]).push(i)});
+const nz=s=>s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+let refocus=null;
+const opts=(q="")=>{const T=nz(q).split(/\s+/).filter(Boolean);const g={};P.forEach((p,i)=>{if(T.length){const t=nz(p[0]+" "+p[1]);if(!T.every(w=>t.includes(w)))return}const k=p[5]=="a"?"0|Airports":(p[5]=="s"?"2|":"1|")+p[1];(g[k]=g[k]||[]).push(i)});
  if(g["0|Airports"])g["0|Airports"].sort((a,b)=>P[a][0].localeCompare(P[b][0]));
  return Object.keys(g).sort().map(k=>{const s=k.slice(2),st=k[0]=="2";return `<optgroup label="${k[0]=="0"?"Airports":st?"Stops: "+s:s}">${g[k].map(i=>`<option value="${i}">${P[i][0]}${P[i][4]?" ("+P[i][4]+")":""}</option>`).join("")}</optgroup>`}).join("")};
 function render(){
@@ -304,12 +306,13 @@ function render(){
   if(!d.length)body+=`<p class="empty">No stops yet. Pick one below.</p>`;
   h+=`<section class="day" style="--c:${COL[di%COL.length]}"><div class="dayhead"><div><h2>Day ${di+1}</h2><div class="daysum">${d.length} stop${d.length==1?"":"s"}${d.length>1?" · "+fmt(dd)+" between stops":""}</div></div>
    <button class="del" data-act="rmday" data-d="${di}">Remove day</button></div>${body}
-   <div class="add"><select id="sel${di}" aria-label="Choose a stop for day ${di+1}">${opts()}</select><button class="primary" data-act="add" data-d="${di}">Add stop</button></div></section>`;
+   <div class="add"><input type="search" id="q${di}" data-q="${di}" placeholder="Search parks, airports and stops" aria-label="Search stops for day ${di+1}" autocomplete="off"><select id="sel${di}" aria-label="Choose a stop for day ${di+1}">${opts()}</select><button class="primary" data-act="add" data-d="${di}">Add stop</button></div></section>`;
  });
  if(!days.length)h=`<p class="empty">Your trip has no days. Add a day to start planning.</p>`;
  $("days").innerHTML=h;
  $("stats").innerHTML=`<div class="stat"><b>${days.length}</b><span>days</span></div><div class="stat"><b>${parks}</b><span>stops</span></div><div class="stat"><b>${[...new Set(days.flat())].reduce((a,i)=>a+P[i][4],0)}</b><span>coaster credits</span></div><div class="stat"><b>${Math.round(total*.621371)} mi</b><span>${Math.round(total)} km driving</span></div><div class="stat"><b>${total?fm(tmin).replace("~",""):"0m"}</b><span>drive time</span></div>`;
  map();fetchMissing();
+ if(refocus!==null){const q=$("q"+refocus);refocus=null;if(q)q.focus()}
 }
 function dec(s){let i=0,la=0,lo=0,out=[];while(i<s.length){let b,sh=0,r=0;do{b=s.charCodeAt(i++)-63;r|=(b&31)<<sh;sh+=5}while(b>=32);la+=(r&1)?~(r>>1):r>>1;sh=0;r=0;do{b=s.charCodeAt(i++)-63;r|=(b&31)<<sh;sh+=5}while(b>=32);lo+=(r&1)?~(r>>1):r>>1;const p=la/1e5,q=lo/1e5;out.push(Math.abs(p)<Math.abs(q)?[q,p]:[p,q])}return out}
 const PR=(()=>{const r=Math.PI/180,y0=29.5*r,y1=45.5*r,sy0=Math.sin(y0),n=(sy0+Math.sin(y1))/2,c=1+sy0*(2*n-sy0),r0=Math.sqrt(c)/n;const raw=(l,p)=>{const q=Math.sqrt(c-2*n*Math.sin(p))/n;return[q*Math.sin(l*n),r0-q*Math.cos(l*n)]};const k=1280,[cx,cy]=raw(-0.6*r,38.7*r),dx=480-cx*k,dy=300+cy*k;return(lo,la)=>{const[x,y]=raw((lo+96)*r,la*r);return[Math.round((x*k+dx)*10)/10,Math.round((dy-y*k)*10)/10]}})();
@@ -353,12 +356,24 @@ async function fetchMissing(){
  else if(status.startsWith("Fetching"))setStatus("Live routes loaded.");
  render();
 }
+document.addEventListener("input",e=>{
+ const t=e.target;if(!t.matches||!t.matches("input[data-q]"))return;
+ const d=t.dataset.q,sel=$("sel"+d);
+ sel.innerHTML=opts(t.value);
+ if(!sel.options.length)sel.innerHTML='<option value="" disabled selected>No matches</option>';else sel.selectedIndex=0;
+ sel.parentElement.querySelector("button[data-act=add]").disabled=sel.value==="";
+});
+document.addEventListener("keydown",e=>{
+ const t=e.target;if(e.key!=="Enter"||!t.matches||!t.matches("input[data-q]"))return;
+ e.preventDefault();const b=t.parentElement.querySelector("button[data-act=add]");
+ if(!b.disabled){refocus=t.dataset.q;b.click()}
+});
 document.addEventListener("click",e=>{
  const b=e.target.closest("button[data-act]");if(!b)return;
  const a=b.dataset.act,d=+b.dataset.d,p=+b.dataset.p;
  if(a=="addday")days.push([]);
  else if(a=="rmday")days.splice(d,1);
- else if(a=="add")days[d].push(+$("sel"+d).value);
+ else if(a=="add"){const v=$("sel"+d).value;if(v==="")return;days[d].push(+v)}
  else if(a=="rm")days[d].splice(p,1);
  else if(a=="up"||a=="down"){const q=a=="up"?p-1:p+1,t=days[d][p];days[d][p]=days[d][q];days[d][q]=t}
  else if(a=="reset")days=[[]];
