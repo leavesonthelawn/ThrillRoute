@@ -339,7 +339,7 @@ function render(){
   d.forEach((id,pi)=>{
    parks++;
    if(pi>0){const k=dist(d[pi-1],id);dd+=k;total+=k;tmin+=mins(d[pi-1],id,k);body+=legHTML(d[pi-1],id,false)}
-   const pp=P[id],ic=pp[5]=="a"?"✈️":pp[5]=="s"?(/^Buc-ee/.test(pp[0])?"🦫":"📍"):"🎢";
+   const pp=P[id],ic=pp[5]=="a"?"✈️":pp[5]=="s"?"📍":"🎢";
    body+=`<div class="park"><div class="n"><span class="ic" aria-hidden="true">${ic}</span><span class="nm">${pp[0]}<small>${pp[1]}</small></span></div>
     <div class="ctl"><span class="pill${pp[4]?"":" dim"}">${pp[4]} credit${pp[4]==1?"":"s"}</span>
     <button class="icon" data-act="up" data-d="${di}" data-p="${pi}" aria-label="Move up" ${pi==0?"disabled":""}>↑</button>
