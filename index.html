@@ -66,10 +66,10 @@ footer{font-size:13px;color:var(--muted);margin-top:8px}
       <button data-act="reset">Clear trip</button>
     </div>
     <div id="days"></div>
-    <footer>Legs marked "live route" come from OpenRouteService (driving-car, no live traffic). Legs marked "estimate" are straight-line × 1.2 at 95 km/h (about 60 mph) and appear when a lookup fails. "Set real miles" overrides either. Routes are cached in your browser, so each leg is fetched once.</footer>
+    <footer>Legs marked "live route" come from OpenRouteService (driving-car, no live traffic). Legs marked "estimate" are straight-line × 1.2 at 95 km/h (about 60 mph) and appear when a lookup fails. Routes are cached in your browser, so each leg is fetched once.</footer>
   </main>
   <aside class="mapcol">
-    <div class="mapbox"><div id="map"></div><p class="mapnote">Parks are plotted on a US state map. Your route is drawn in order, day by day.</p></div>
+    <div class="mapbox"><div id="map"></div><p class="mapnote">Routes follow the real roads once loaded, in your day colours; overnight drives are amber. A dashed line is a straight-line placeholder.</p></div>
   </aside>
 </div>
 </div>
@@ -92,8 +92,8 @@ const STATES="M638,485L642,484L642,483L643,484L642,484L642,484L639,485ZM632,378L
 const KEY="parkrun-trip-v1";
 const ROUTE_API="https://thrillroute-routes.leavesonthelawn.workers.dev/";
 let ov={},editing=null,cache={},bad=new Set(),busy=false,status="";
-try{cache=JSON.parse(localStorage.getItem(KEY+"-ors"))||{}}catch(e){}
-const saveCache=()=>{try{localStorage.setItem(KEY+"-ors",JSON.stringify(cache))}catch(e){}};
+try{cache=JSON.parse(localStorage.getItem(KEY+"-ors2"))||{}}catch(e){}
+const saveCache=()=>{try{localStorage.setItem(KEY+"-ors2",JSON.stringify(cache))}catch(e){}};
 try{ov=JSON.parse(localStorage.getItem(KEY+"-ov"))||{}}catch(e){}
 const saveOv=()=>{try{localStorage.setItem(KEY+"-ov",JSON.stringify(ov))}catch(e){}};
 let days=[[4,5],[0]];
@@ -109,10 +109,8 @@ const tm=k=>{const m=Math.round(k/95*60);return m<60?`~${m} min`:`~${Math.floor(
 const fm=m=>{m=Math.round(m);return m<60?`~${m} min`:`~${Math.floor(m/60)}h ${String(m%60).padStart(2,"0")}m`};
 const mins=(a,b,k)=>{const c=cache[pk(a,b)];return c&&!(pk(a,b) in ov)?c.min:k/95*60};
 function legHTML(a,b,over){
- const key=pk(a,b),k=dist(a,b),mine=key in ov,[,,la1,lo1]=P[a],[,,la2,lo2]=P[b];
- if(editing===key)return `<div class="leg"><input id="ovin" type="number" min="1" step="1" placeholder="miles" value="${mine?Math.round(k*.621371):""}" aria-label="Real driving distance in miles"><button class="primary" data-act="ovsave">Save</button><button data-act="ovcancel">Cancel</button></div>`;
- const url=`https://www.google.com/maps/dir/?api=1&origin=${la1},${lo1}&destination=${la2},${lo2}&travelmode=driving`;
- return `<div class="leg${over?" over":""}"><span class="shield">${fmt(k)}</span><span class="t">${k<3?"":fm(mins(a,b,k))+" · "}${mine?"your figure":cache[key]?"live route":"estimate"}${over?" · overnight from "+P[a][0]:""}</span><button class="sm" data-act="ov" data-k="${key}">Set real miles</button><a href="${url}" target="_blank" rel="noopener">Google Maps</a></div>`}
+ const key=pk(a,b),k=dist(a,b),mine=key in ov;
+ return `<div class="leg${over?" over":""}"><span class="shield">${fmt(k)}</span><span class="t">${k<3?"":fm(mins(a,b,k))+" · "}${mine?"your figure":cache[key]?"live route":"estimate"}${over?" · overnight from "+P[a][0]:""}</span></div>`}
 const opts=()=>{const g={};P.forEach((p,i)=>(g[p[1]]=g[p[1]]||[]).push(i));
  return Object.keys(g).sort().map(s=>`<optgroup label="${s}">${g[s].map(i=>`<option value="${i}">${P[i][0]}</option>`).join("")}</optgroup>`).join("")};
 function render(){
@@ -139,12 +137,17 @@ function render(){
  $("stats").innerHTML=`<div class="stat"><b>${days.length}</b><span>days</span></div><div class="stat"><b>${parks}</b><span>parks</span></div><div class="stat"><b>${Math.round(total*.621371)} mi</b><span>${Math.round(total)} km driving</span></div><div class="stat"><b>${total?fm(tmin).replace("~",""):"0m"}</b><span>drive time</span></div>`;
  map();fetchMissing();
 }
+function dec(s){let i=0,la=0,lo=0,out=[];while(i<s.length){let b,sh=0,r=0;do{b=s.charCodeAt(i++)-63;r|=(b&31)<<sh;sh+=5}while(b>=32);la+=(r&1)?~(r>>1):r>>1;sh=0;r=0;do{b=s.charCodeAt(i++)-63;r|=(b&31)<<sh;sh+=5}while(b>=32);lo+=(r&1)?~(r>>1):r>>1;const p=la/1e5,q=lo/1e5;out.push(Math.abs(p)<Math.abs(q)?[q,p]:[p,q])}return out}
+const PR=(()=>{const r=Math.PI/180,y0=29.5*r,y1=45.5*r,sy0=Math.sin(y0),n=(sy0+Math.sin(y1))/2,c=1+sy0*(2*n-sy0),r0=Math.sqrt(c)/n;const raw=(l,p)=>{const q=Math.sqrt(c-2*n*Math.sin(p))/n;return[q*Math.sin(l*n),r0-q*Math.cos(l*n)]};const k=1280,[cx,cy]=raw(-0.6*r,38.7*r),dx=480-cx*k,dy=300+cy*k;return(lo,la)=>{const[x,y]=raw((lo+96)*r,la*r);return[Math.round((x*k+dx)*10)/10,Math.round((dy-y*k)*10)/10]}})();
 function map(){
  const X=i=>XY[i][0],Y=i=>XY[i][1];
  let s=`<svg viewBox="10 5 940 600" role="img" aria-label="Map of your route"><path d="${STATES}" fill="var(--bg)" stroke="var(--line)" stroke-width="1.2" stroke-linejoin="round"/>`;
  P.forEach((p,i)=>s+=`<circle cx="${X(i)}" cy="${Y(i)}" r="3.5" fill="var(--muted)" opacity=".55"/>`);
  const seq=[];days.forEach((d,di)=>d.forEach(id=>seq.push([id,di])));
- if(seq.length>1)s+=`<polyline fill="none" stroke="var(--amber)" stroke-width="3.5" stroke-dasharray="10 7" stroke-linejoin="round" points="${seq.map(([id])=>X(id)+","+Y(id)).join(" ")}"/>`;
+ const L=[];let last=null;
+ days.forEach((d,di)=>{d.forEach((id,i)=>{if(i==0){if(last!==null)L.push([last,id,di,1])}else L.push([d[i-1],id,di,0])});if(d.length)last=d[d.length-1]});
+ L.forEach(([a,b,di,over])=>{const c=cache[pk(a,b)],g=c&&c.g;const pts=g?dec(g).map(p=>PR(p[0],p[1])):[XY[a],XY[b]];
+  s+=`<polyline fill="none" stroke="${over?"var(--amber)":COL[di%COL.length]}" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"${g?"":' stroke-dasharray="8 6"'} points="${pts.map(p=>p.join(",")).join(" ")}"/>`});
  const seen={};
  seq.forEach(([id,di])=>{const x=X(id),y=Y(id);
   s+=`<circle cx="${x}" cy="${y}" r="8" fill="${COL[di%COL.length]}" stroke="#fff" stroke-width="2"/>`;
@@ -167,7 +170,7 @@ async function fetchMissing(){
    if(r.status==429){todo.forEach(t=>bad.add(t[2]));setStatus("The route service is busy. Showing estimates; reload in a minute to retry.");break}
    if(!r.ok){let m="";try{const e=(await r.json()).error;m=typeof e=="string"?e:(e&&e.message)||""}catch(x){}throw new Error("HTTP "+r.status+(m?" - "+m:""))}
    const s=await r.json();
-   cache[k]={km:s.distance/1000,min:s.duration/60};saveCache();
+   cache[k]={km:s.distance/1000,min:s.duration/60,g:s.geometry||""};saveCache();
   }catch(e){bad.add(k);errs.push(P[a][0]+" to "+P[b][0]+": "+(e&&e.message?e.message:"unknown error")+(e instanceof TypeError?" (the browser blocked the request: check your connection, ad blocker or privacy extension)":""))}
   await new Promise(r=>setTimeout(r,1600));
  }
@@ -179,9 +182,6 @@ async function fetchMissing(){
 document.addEventListener("click",e=>{
  const b=e.target.closest("button[data-act]");if(!b)return;
  const a=b.dataset.act,d=+b.dataset.d,p=+b.dataset.p;
- if(a=="ov"){editing=b.dataset.k;render();const n=$("ovin");if(n)n.focus();return}
- if(a=="ovcancel"){editing=null;render();return}
- if(a=="ovsave"){const v=parseFloat($("ovin").value);if(v>0)ov[editing]=v/.621371;else delete ov[editing];editing=null;saveOv();render();return}
  if(a=="addday")days.push([]);
  else if(a=="rmday")days.splice(d,1);
  else if(a=="add")days[d].push(+$("sel"+d).value);
