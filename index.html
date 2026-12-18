@@ -28,7 +28,7 @@ h1{font-size:clamp(30px,5vw,46px);line-height:1;margin:0}
 .mapnote{font-size:13px;color:var(--muted);margin:6px 4px 0}
 .day{background:var(--surface);border:1px solid var(--line);border-left:8px solid var(--c);border-radius:10px;padding:14px 16px;margin-bottom:14px}
 .dayhead{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}
-h2{font-size:26px;margin:0;line-height:1.1}
+h2{font-size:26px;margin:0;line-height:1.1}.dayline{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px}.dayline .date{font-weight:600;color:var(--sign)}.dayline input[type=date]{font:inherit;font-size:14px;min-height:34px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);padding:2px 8px;color-scheme:light dark}.dayline input[type=date]:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
 .daysum{font-size:14px;color:var(--muted)}
 .park{display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
 .park .n{flex:1;min-width:0}
@@ -272,6 +272,12 @@ const ix=n=>P.findIndex(p=>p[0]===n);
 let days=[[ix("Universal Studios Florida"),ix("Universal Islands of Adventure")],[ix("Magic Kingdom")]];
 try{const s=localStorage.getItem(KEY);if(s){const d=JSON.parse(s);if(Array.isArray(d))days=d.map(x=>x.filter(i=>P[i]))}}catch(e){}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(days))}catch(e){}};
+let startDate="";
+try{startDate=localStorage.getItem(KEY+"-start")||""}catch(e){}
+const DN=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"],MN=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+const dateOf=di=>{const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(startDate);if(!m)return null;const dt=new Date(+m[1],+m[2]-1,+m[3]+di);return isNaN(dt)?null:dt};
+const dateBits=di=>{const dt=dateOf(di),t=dt?`<span class="date">${DN[dt.getDay()]} ${dt.getDate()} ${MN[dt.getMonth()]} ${dt.getFullYear()}</span>`:"";
+ return di==0?`<input type="date" id="startdate" value="${startDate}" aria-label="Trip start date (day 1)">${t}`:t};
 const $=id=>document.getElementById(id);
 const pk=(a,b)=>a<b?a+"-"+b:b+"-"+a;
 function dist(a,b){const q=ov[pk(a,b)];if(q)return q;const c=cache[pk(a,b)];if(c)return c.km;const r=x=>x*Math.PI/180,[,,la1,lo1]=P[a],[,,la2,lo2]=P[b];
@@ -304,7 +310,7 @@ function render(){
     <button class="icon del" data-act="rm" data-d="${di}" data-p="${pi}" aria-label="Remove ${P[id][0]}">✕</button></div>`;
   });
   if(!d.length)body+=`<p class="empty">No stops yet. Pick one below.</p>`;
-  h+=`<section class="day" style="--c:${COL[di%COL.length]}"><div class="dayhead"><div><h2>Day ${di+1}</h2><div class="daysum">${d.length} stop${d.length==1?"":"s"}${d.length>1?" · "+fmt(dd)+" between stops":""}</div></div>
+  h+=`<section class="day" style="--c:${COL[di%COL.length]}"><div class="dayhead"><div><div class="dayline"><h2>Day ${di+1}</h2>${dateBits(di)}</div><div class="daysum">${d.length} stop${d.length==1?"":"s"}${d.length>1?" · "+fmt(dd)+" between stops":""}</div></div>
    <button class="del" data-act="rmday" data-d="${di}">Remove day</button></div>${body}
    <div class="add"><input type="search" id="q${di}" data-q="${di}" placeholder="Search parks, airports and stops" aria-label="Search stops for day ${di+1}" autocomplete="off"><select id="sel${di}" aria-label="Choose a stop for day ${di+1}">${opts()}</select><button class="primary" data-act="add" data-d="${di}">Add stop</button></div></section>`;
  });
@@ -367,6 +373,12 @@ document.addEventListener("keydown",e=>{
  const t=e.target;if(e.key!=="Enter"||!t.matches||!t.matches("input[data-q]"))return;
  e.preventDefault();const b=t.parentElement.querySelector("button[data-act=add]");
  if(!b.disabled){refocus=t.dataset.q;b.click()}
+});
+document.addEventListener("change",e=>{
+ if(!e.target||e.target.id!=="startdate")return;
+ startDate=e.target.value||"";
+ try{localStorage.setItem(KEY+"-start",startDate)}catch(x){}
+ render();
 });
 document.addEventListener("click",e=>{
  const b=e.target.closest("button[data-act]");if(!b)return;
