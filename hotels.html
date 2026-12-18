@@ -378,7 +378,7 @@ function render(){
   });
   if(!d.length)body+=`<p class="empty">No stops yet. Pick one below.</p>`;
   const lastId=d.length?d[d.length-1]:null,gs=gsearch&&gsearch.di==di?gsearch:null;
-  const hl=lastId===null?"":`<a class="hlink" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent("hotels near "+P[lastId][2]+","+P[lastId][3])}" target="_blank" rel="noopener noreferrer">🏨 Find hotels near ${esc(P[lastId][0])} ↗</a>`;
+  const hl="";
   const pl=`<div class="place"><div class="plabel">🏨 Add a hotel or address</div><div class="prow"><input type="search" id="pq${di}" data-pq="${di}" value="${gs?esc(gs.q):""}" placeholder="Hotel name or address, e.g. Hilton Orlando" aria-label="Search for a hotel or address for day ${di+1}" autocomplete="off"><button data-act="pfind" data-d="${di}">Search</button></div>${gs?(gs.loading?'<p class="pmsg">Searching...</p>':gs.err?`<p class="pmsg">${esc(gs.err)}</p>`:!gs.list.length?'<p class="pmsg">No places found. Try adding the city or state.</p>':gs.list.map((r,i)=>`<button class="pres" data-act="pick" data-d="${di}" data-i="${i}"><b>${esc(r.name)}</b><small>${esc(r.label||r.region)}</small></button>`).join("")):""}</div>`;
   h+=`<section class="day" style="--c:${COL[di%COL.length]}"><div class="dayhead"><div><div class="dayline"><h2>Day ${di+1}</h2>${dateBits(di)}</div><div class="daysum">${d.length} stop${d.length==1?"":"s"}${d.length>1?" · "+fmt(dd)+" between stops":""}</div></div>
    <div class="dayright"><span class="pill">Day credits <b>${dc}</b></span><button class="del" data-act="rmday" data-d="${di}">Remove day</button></div></div>${body}${hl}

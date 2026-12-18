@@ -70,6 +70,17 @@ h2{font-size:22px;font-weight:600;margin:0;line-height:1.15}
 .add input,.add select{font:inherit;font-size:14px;min-height:42px;border:1px solid var(--line);border-radius:12px;background:var(--raised);color:var(--ink);padding:6px 12px;flex:1 1 100%;min-width:0}
 .add button[data-act=add]{flex:1 1 100%;border:1.5px dashed var(--cyan);background:var(--cyan-bg);color:var(--cyan-ink);font-weight:600}
 .empty{color:var(--muted);font-size:14px;margin:4px 0 6px}
+.hlink{display:inline-block;margin-top:10px;font-size:13px;color:var(--cyan-ink);text-decoration:none}
+.hlink:hover{text-decoration:underline}
+.place{margin-top:12px;border-top:1px dashed var(--line);padding-top:12px}
+.plabel{font-size:13px;color:var(--muted);margin-bottom:6px}
+.prow{display:flex;gap:8px}
+.prow input{flex:1 1 auto;font:inherit;font-size:14px;min-height:42px;border:1px solid var(--line);border-radius:12px;background:var(--raised);color:var(--ink);padding:6px 12px;min-width:0}
+.prow button{flex:0 0 auto;min-height:42px;padding:0 16px}
+.pres{display:block;width:100%;text-align:left;margin-top:6px;padding:8px 12px;border-radius:12px;border:1px solid var(--line);background:var(--raised);color:var(--ink)}
+.pres b{display:block;font-weight:600;font-size:14px}
+.pres small{display:block;color:var(--muted);font-size:12px;margin-top:2px}
+.pmsg{color:var(--muted);font-size:13px;margin-top:8px}
 footer{font-size:12px;color:var(--muted);margin-top:8px}
 @media(prefers-reduced-motion:no-preference){button{transition:border-color .15s}}
 </style>
@@ -100,7 +111,7 @@ footer{font-size:12px;color:var(--muted);margin-top:8px}
     <p class="keybar"><span id="status" role="status"></span></p>
     <p class="notice" id="notice" role="status"></p>
     <div id="days"></div>
-    <footer>Legs marked "live route" come from OpenRouteService (driving-car, no live traffic). Legs marked "estimate" are straight-line × 1.2 at 95 km/h (about 60 mph) and appear when a lookup fails. Routes are cached in your browser, so each leg is fetched once.</footer>
+    <footer>Legs marked "live route" come from OpenRouteService (driving-car, no live traffic). Legs marked "estimate" are straight-line × 1.2 at 95 km/h (about 60 mph) and appear when a lookup fails. Routes are cached in your browser, so each leg is fetched once. Hotel and address search and routing use data © OpenStreetMap contributors, via openrouteservice.</footer>
   </main>
   <aside class="mapcol">
     <div class="mapbox"><div id="map"></div><p class="mapnote">Routes follow the real roads once loaded, in your day colours; overnight drives are amber. Airports are diamonds. A dashed line is a straight-line placeholder.</p></div>
@@ -302,6 +313,25 @@ try{cache=JSON.parse(localStorage.getItem(KEY+"-ors2"))||{}}catch(e){}
 const saveCache=()=>{try{localStorage.setItem(KEY+"-ors2",JSON.stringify(cache))}catch(e){}};
 try{ov=JSON.parse(localStorage.getItem(KEY+"-ov"))||{}}catch(e){}
 const saveOv=()=>{try{localStorage.setItem(KEY+"-ov",JSON.stringify(ov))}catch(e){}};
+const NBASE=P.length;let custom=[];
+try{custom=JSON.parse(localStorage.getItem(KEY+"-custom"))||[]}catch(e){}
+if(!Array.isArray(custom))custom=[];
+custom=custom.filter(c=>c&&typeof c.name==="string"&&isFinite(c.lat)&&isFinite(c.lon)).slice(0,300);
+custom.forEach(c=>{P.push([c.name,c.region||"",+c.lat,+c.lon,0,"h"]);XY.push(null)});
+const saveCustom=()=>{try{localStorage.setItem(KEY+"-custom",JSON.stringify(custom))}catch(e){}};
+const inBox=(la,lo)=>typeof la=="number"&&typeof lo=="number"&&la>=14&&la<=52&&lo>=-125&&lo<=-60;
+const esc=t=>String(t).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function addCustom(r){
+ const name=String(r.name||"").trim().slice(0,120),region=String(r.region||"").trim().slice(0,60),la=+r.lat,lo=+r.lon;
+ if(!name||!inBox(la,lo))return -1;
+ const k=custom.findIndex(c=>c.name.toLowerCase()===name.toLowerCase()&&Math.abs(c.lat-la)<.002&&Math.abs(c.lon-lo)<.002);
+ if(k>=0)return NBASE+k;
+ if(custom.length>=300)return -1;
+ custom.push({name,region,lat:la,lon:lo});saveCustom();
+ P.push([name,region,la,lo,0,"h"]);XY.push(PR(lo,la));
+ return P.length-1;
+}
+let gsearch=null;
 const ix=n=>P.findIndex(p=>p[0]===n);
 let days=[[ix("Universal Studios Florida"),ix("Universal Islands of Adventure")],[ix("Magic Kingdom")]];
 try{const s=localStorage.getItem(KEY);if(s){const d=JSON.parse(s);if(Array.isArray(d))days=d.map(x=>x.filter(i=>P[i]))}}catch(e){}
@@ -326,9 +356,9 @@ function legHTML(a,b,over){
  return `<div class="leg${over?" over":""}"><span class="shield">${fmt(k)}</span><span class="t">${k<3?"":fm(mins(a,b,k))+" · "}${mine?"your figure":cache[key]?"live route":"estimate"}${over?" · overnight from "+P[a][0]:""}</span></div>`}
 const nz=s=>s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
 let refocus=null;
-const opts=(q="")=>{const T=nz(q).split(/\s+/).filter(Boolean);const g={};P.forEach((p,i)=>{if(T.length){const t=nz(p[0]+" "+p[1]);if(!T.every(w=>t.includes(w)))return}const k=p[5]=="a"?"0|Airports":(p[5]=="s"?"2|":"1|")+p[1];(g[k]=g[k]||[]).push(i)});
+const opts=(q="")=>{const T=nz(q).split(/\s+/).filter(Boolean);const g={};P.forEach((p,i)=>{if(T.length){const t=nz(p[0]+" "+p[1]);if(!T.every(w=>t.includes(w)))return}const k=p[5]=="h"?"-|My places":p[5]=="a"?"0|Airports":(p[5]=="s"?"2|":"1|")+p[1];(g[k]=g[k]||[]).push(i)});
  if(g["0|Airports"])g["0|Airports"].sort((a,b)=>P[a][0].localeCompare(P[b][0]));
- return Object.keys(g).sort().map(k=>{const s=k.slice(2),st=k[0]=="2";return `<optgroup label="${k[0]=="0"?"Airports":st?"Stops: "+s:s}">${g[k].map(i=>`<option value="${i}">${P[i][0]}${P[i][4]?" ("+P[i][4]+")":""}</option>`).join("")}</optgroup>`}).join("")};
+ return Object.keys(g).sort().map(k=>{const s=k.slice(2),st=k[0]=="2";return `<optgroup label="${k[0]=="-"?"My places":k[0]=="0"?"Airports":st?"Stops: "+s:s}">${g[k].map(i=>`<option value="${i}">${esc(P[i][0])}${P[i][4]?" ("+P[i][4]+")":""}</option>`).join("")}</optgroup>`}).join("")};
 function render(){
  let total=0,tmin=0,parks=0,h="";
  days.forEach((d,di)=>{
@@ -339,17 +369,20 @@ function render(){
   d.forEach((id,pi)=>{
    parks++;
    if(pi>0){const k=dist(d[pi-1],id);dd+=k;total+=k;tmin+=mins(d[pi-1],id,k);body+=legHTML(d[pi-1],id,false)}
-   const pp=P[id],ic=pp[5]=="a"?"✈️":pp[5]=="s"?"📍":"🎢";
-   body+=`<div class="park"><div class="n"><span class="ic" aria-hidden="true">${ic}</span><span class="nm">${pp[0]}<small>${pp[1]}</small></span></div>
+   const pp=P[id],ic=pp[5]=="h"?"🏨":pp[5]=="a"?"✈️":pp[5]=="s"?"📍":"🎢";
+   body+=`<div class="park"><div class="n"><span class="ic" aria-hidden="true">${ic}</span><span class="nm">${esc(pp[0])}<small>${esc(pp[1])}</small></span></div>
     <div class="ctl"><span class="pill${pp[4]?"":" dim"}">${pp[4]} credit${pp[4]==1?"":"s"}</span>
     <button class="icon" data-act="up" data-d="${di}" data-p="${pi}" aria-label="Move up" ${pi==0?"disabled":""}>↑</button>
     <button class="icon" data-act="down" data-d="${di}" data-p="${pi}" aria-label="Move down" ${pi==d.length-1?"disabled":""}>↓</button>
-    <button class="icon del" data-act="rm" data-d="${di}" data-p="${pi}" aria-label="Remove ${pp[0]}">✕</button></div></div>`;
+    <button class="icon del" data-act="rm" data-d="${di}" data-p="${pi}" aria-label="Remove ${esc(pp[0])}">✕</button></div></div>`;
   });
   if(!d.length)body+=`<p class="empty">No stops yet. Pick one below.</p>`;
+  const lastId=d.length?d[d.length-1]:null,gs=gsearch&&gsearch.di==di?gsearch:null;
+  const hl="";
+  const pl=`<div class="place"><div class="plabel">🏨 Add a hotel or address</div><div class="prow"><input type="search" id="pq${di}" data-pq="${di}" value="${gs?esc(gs.q):""}" placeholder="Hotel name or address, e.g. Hilton Orlando" aria-label="Search for a hotel or address for day ${di+1}" autocomplete="off"><button data-act="pfind" data-d="${di}">Search</button></div>${gs?(gs.loading?'<p class="pmsg">Searching...</p>':gs.err?`<p class="pmsg">${esc(gs.err)}</p>`:!gs.list.length?'<p class="pmsg">No places found. Try adding the city or state.</p>':gs.list.map((r,i)=>`<button class="pres" data-act="pick" data-d="${di}" data-i="${i}"><b>${esc(r.name)}</b><small>${esc(r.label||r.region)}</small></button>`).join("")):""}</div>`;
   h+=`<section class="day" style="--c:${COL[di%COL.length]}"><div class="dayhead"><div><div class="dayline"><h2>Day ${di+1}</h2>${dateBits(di)}</div><div class="daysum">${d.length} stop${d.length==1?"":"s"}${d.length>1?" · "+fmt(dd)+" between stops":""}</div></div>
-   <div class="dayright"><span class="pill">Day credits <b>${dc}</b></span><button class="del" data-act="rmday" data-d="${di}">Remove day</button></div></div>${body}
-   <div class="add"><input type="search" id="q${di}" data-q="${di}" placeholder="Search parks, airports and stops" aria-label="Search stops for day ${di+1}" autocomplete="off"><select id="sel${di}" aria-label="Choose a stop for day ${di+1}">${opts()}</select><button data-act="add" data-d="${di}">+ Add stop to Day ${di+1}</button></div></section>`;
+   <div class="dayright"><span class="pill">Day credits <b>${dc}</b></span><button class="del" data-act="rmday" data-d="${di}">Remove day</button></div></div>${body}${hl}
+   <div class="add"><input type="search" id="q${di}" data-q="${di}" placeholder="Search parks, airports and stops" aria-label="Search stops for day ${di+1}" autocomplete="off"><select id="sel${di}" aria-label="Choose a stop for day ${di+1}">${opts()}</select><button data-act="add" data-d="${di}">+ Add stop to Day ${di+1}</button></div>${pl}</section>`;
  });
  if(!days.length)h=`<p class="empty">Your trip has no days. Add a day to start planning.</p>`;
  $("days").innerHTML=h;
@@ -359,11 +392,12 @@ function render(){
 }
 function dec(s){let i=0,la=0,lo=0,out=[];while(i<s.length){let b,sh=0,r=0;do{b=s.charCodeAt(i++)-63;r|=(b&31)<<sh;sh+=5}while(b>=32);la+=(r&1)?~(r>>1):r>>1;sh=0;r=0;do{b=s.charCodeAt(i++)-63;r|=(b&31)<<sh;sh+=5}while(b>=32);lo+=(r&1)?~(r>>1):r>>1;const p=la/1e5,q=lo/1e5;out.push(Math.abs(p)<Math.abs(q)?[q,p]:[p,q])}return out}
 const PR=(()=>{const r=Math.PI/180,y0=29.5*r,y1=45.5*r,sy0=Math.sin(y0),n=(sy0+Math.sin(y1))/2,c=1+sy0*(2*n-sy0),r0=Math.sqrt(c)/n;const raw=(l,p)=>{const q=Math.sqrt(c-2*n*Math.sin(p))/n;return[q*Math.sin(l*n),r0-q*Math.cos(l*n)]};const k=1280,[cx,cy]=raw(-0.6*r,38.7*r),dx=480-cx*k,dy=300+cy*k;return(lo,la)=>{const[x,y]=raw((lo+96)*r,la*r);return[Math.round((x*k+dx)*10)/10,Math.round((dy-y*k)*10)/10]}})();
+P.forEach((p,i)=>{if(!XY[i])XY[i]=PR(p[3],p[2])});
 function map(){
  const X=i=>XY[i][0],Y=i=>XY[i][1];
  const seq=[];days.forEach((d,di)=>d.forEach(id=>seq.push([id,di])));let H=600;seq.forEach(([id])=>{H=Math.max(H,XY[id][1]+45)});
  let s=`<svg viewBox="10 5 940 ${H-5}" role="img" aria-label="Map of your route"><path d="${STATES}" fill="var(--land)" stroke="var(--line)" stroke-width="1.2" stroke-linejoin="round"/>`;
- P.forEach((p,i)=>s+=p[5]=="a"?`<rect x="${X(i)-4.5}" y="${Y(i)-4.5}" width="9" height="9" fill="var(--muted)" opacity=".55" transform="rotate(45 ${X(i)} ${Y(i)})"/>`:`<circle cx="${X(i)}" cy="${Y(i)}" r="${p[5]=="s"?3:4.5}" fill="var(--muted)" opacity="${p[5]=="s"?.35:.6}"/>`);
+ P.forEach((p,i)=>s+=p[5]=="h"?"":p[5]=="a"?`<rect x="${X(i)-4.5}" y="${Y(i)-4.5}" width="9" height="9" fill="var(--muted)" opacity=".55" transform="rotate(45 ${X(i)} ${Y(i)})"/>`:`<circle cx="${X(i)}" cy="${Y(i)}" r="${p[5]=="s"?3:4.5}" fill="var(--muted)" opacity="${p[5]=="s"?.35:.6}"/>`);
  const L=[];let last=null;
  days.forEach((d,di)=>{d.forEach((id,i)=>{if(i==0){if(last!==null)L.push([last,id,di,1])}else L.push([d[i-1],id,di,0])});if(d.length)last=d[d.length-1]});
  L.forEach(([a,b,di,over])=>{const c=cache[pk(a,b)],g=c&&c.g;const pts=g?dec(g).map(p=>PR(p[0],p[1])):[XY[a],XY[b]];
@@ -372,7 +406,7 @@ function map(){
  seq.forEach(([id,di])=>{const x=X(id),y=Y(id);
   s+=`<circle cx="${x}" cy="${y}" r="10" fill="${COL[di%COL.length]}" stroke="#fff" stroke-width="2.5"/>`;
   if(!seen[id]){seen[id]=1;lab.push(id)}});
- const label=id=>{const m=P[id][5]=="a"&&/\(([A-Z]{3})\)/.exec(P[id][0]);return m?m[1]:P[id][0]};
+ const label=id=>{const m=P[id][5]=="a"&&/\(([A-Z]{3})\)/.exec(P[id][0]);const n=m?m[1]:P[id][0];return n.length>24?n.slice(0,23)+"…":n};
  lab.forEach(id=>{
   const x=X(id),y=Y(id),tx=label(id),w=tx.length*11+6,r=x+16+w<=945,x1=r?x+16:x-16-w;
   let best=0;
@@ -446,7 +480,8 @@ let noteT;
 const note=t=>{const n=$("notice");if(!n)return;n.textContent=t;clearTimeout(noteT);if(t)noteT=setTimeout(()=>{n.textContent=""},9000)};
 function dl(blob,name){const u=URL.createObjectURL(blob),a=document.createElement("a");a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000)}
 function exportTrip(){
- const o={app:"ThrillRoute",version:1,startDate:startDate||"",days:days.map(d=>d.map(i=>P[i][0]))};
+ const used=[...new Set(days.flat().filter(i=>i>=NBASE))].map(i=>({name:P[i][0],region:P[i][1],lat:P[i][2],lon:P[i][3]}));
+ const o={app:"ThrillRoute",version:2,startDate:startDate||"",custom:used,days:days.map(d=>d.map(i=>P[i][0]))};
  dl(new Blob([JSON.stringify(o,null,2)],{type:"application/json"}),"thrillroute-trip"+(startDate?"-"+startDate:"")+".json");
  note("Trip exported.");
 }
@@ -454,7 +489,8 @@ function importTrip(text){
  let o;try{o=JSON.parse(text)}catch(e){return note("That file could not be read as a ThrillRoute trip.")}
  const arr=Array.isArray(o)?o:o&&o.days;
  if(!Array.isArray(arr)||!arr.length||arr.length>60||!arr.every(d=>Array.isArray(d)&&d.length<=100&&d.every(n=>typeof n==="string")))return note("That file doesn't look like a ThrillRoute trip.");
- const byName=new Map(P.map((p,i)=>[nz(p[0]),i])),miss=[];
+ if(Array.isArray(o&&o.custom))o.custom.slice(0,100).forEach(c=>{if(c&&typeof c.name==="string"&&typeof c.lat==="number"&&typeof c.lon==="number")addCustom(c)});
+ const byName=new Map();P.forEach((p,i)=>{const k=nz(p[0]);if(!byName.has(k))byName.set(k,i)});const miss=[];
  const nd=arr.map(d=>d.map(n=>{const i=byName.get(nz(n));if(i===undefined){miss.push(n);return null}return i}).filter(i=>i!==null));
  if(!nd.flat().length)return note("None of the stops in that file are in ThrillRoute's list.");
  if(days.flat().length&&!confirm("Replace your current trip with the imported one?"))return;
@@ -575,6 +611,27 @@ $("impfile").addEventListener("change",async e=>{
  if(f.size>1e6)return note("That file is too large to be a trip.");
  importTrip(await f.text());
 });
+async function findPlace(d){
+ const inp=$("pq"+d);if(!inp)return;const q=inp.value.trim();
+ if(q.length<3){note("Type at least 3 characters to search.");return}
+ const mine=gsearch={di:d,q,list:[],loading:true};render();
+ try{
+  const r=await fetch(ROUTE_API+"geocode?q="+encodeURIComponent(q));
+  if(!r.ok){let m="";try{m=(await r.json()).error||""}catch(x){}throw new Error(r.status==429?"Too many searches right now. Try again in a minute.":"Place search is unavailable ("+r.status+(m?": "+m:"")+").")}
+  const j=await r.json();
+  if(gsearch!==mine)return;
+  mine.loading=false;mine.list=Array.isArray(j.results)?j.results.filter(x=>x&&typeof x.name==="string"&&inBox(+x.lat,+x.lon)).map(x=>({...x,lat:+x.lat,lon:+x.lon})):[];
+ }catch(e){
+  if(gsearch!==mine)return;
+  mine.loading=false;mine.err=e instanceof TypeError?"Could not reach place search. Check your connection.":e.message;
+ }
+ render();
+}
+function pickPlace(d,i){
+ const r=gsearch&&gsearch.list&&gsearch.list[i];if(!r||!days[d])return;
+ const id=addCustom(r);if(id<0){note("That place is outside the map area or the saved-places limit was reached.");return}
+ days[d].push(id);gsearch=null;save();render();
+}
 document.addEventListener("input",e=>{
  const t=e.target;if(!t.matches||!t.matches("input[data-q]"))return;
  const d=t.dataset.q,sel=$("sel"+d);
@@ -583,6 +640,7 @@ document.addEventListener("input",e=>{
  sel.parentElement.querySelector("button[data-act=add]").disabled=sel.value==="";
 });
 document.addEventListener("keydown",e=>{
+ const t0=e.target;if(e.key==="Enter"&&t0.matches&&t0.matches("input[data-pq]")){e.preventDefault();findPlace(+t0.dataset.pq);return}
  const t=e.target;if(e.key!=="Enter"||!t.matches||!t.matches("input[data-q]"))return;
  e.preventDefault();const b=t.parentElement.querySelector("button[data-act=add]");
  if(!b.disabled){refocus=t.dataset.q;b.click()}
@@ -597,6 +655,9 @@ document.addEventListener("click",e=>{
  const b=e.target.closest("button[data-act]");if(!b)return;
  const a=b.dataset.act,d=+b.dataset.d,p=+b.dataset.p;
  if(["export","import","img","share","copy","gomap"].includes(a)){tools(a);return}
+ if(a=="pfind"){findPlace(d);return}
+ if(a=="pick"){pickPlace(d,+b.dataset.i);return}
+ if(a=="rmday"||a=="addday")gsearch=null;
  if(a=="addday")days.push([]);
  else if(a=="rmday")days.splice(d,1);
  else if(a=="add"){const v=$("sel"+d).value;if(v==="")return;days[d].push(+v)}
