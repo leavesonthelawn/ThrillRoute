@@ -44,7 +44,7 @@ select{font:inherit;min-height:36px;border:1px solid var(--line);border-radius:8
 .leg::before{content:"";width:3px;align-self:stretch;min-height:28px;background:repeating-linear-gradient(var(--amber) 0 6px,transparent 6px 10px)}
 .shield{background:var(--amber);color:#1b1500;font-weight:700;border-radius:6px 6px 14px 14px;padding:2px 12px 3px;white-space:nowrap}
 .leg.over .shield{background:var(--sign);color:#fff}
-.leg span.t{color:var(--muted)}.leg{flex-wrap:wrap}.keybar{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;margin-bottom:14px;font-size:14px}.keybar input{flex:1;min-width:180px;min-height:36px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);padding:4px 8px;font:inherit}.keybar a{color:var(--sign);font-weight:600}#status{color:var(--muted);width:100%}.leg a{color:var(--sign);font-weight:600}.leg input{width:90px;min-height:34px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);padding:4px 8px;font:inherit}button.sm{min-height:28px;padding:1px 8px;font-size:13px}
+.leg span.t{color:var(--muted)}.leg{flex-wrap:wrap}.notice{min-height:1.4em;margin:-6px 0 12px;font-size:14px;color:var(--muted)}.keybar{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;margin-bottom:14px;font-size:14px}.keybar input{flex:1;min-width:180px;min-height:36px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);padding:4px 8px;font:inherit}.keybar a{color:var(--sign);font-weight:600}#status{color:var(--muted);width:100%}.leg a{color:var(--sign);font-weight:600}.leg input{width:90px;min-height:34px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);padding:4px 8px;font:inherit}button.sm{min-height:28px;padding:1px 8px;font-size:13px}
 .add{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.add input{flex:1 1 100%;min-height:36px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);padding:4px 10px;font:inherit}.add input:focus-visible{outline:3px solid var(--amber);outline-offset:2px}button:disabled{opacity:.45;cursor:default}
 .empty{color:var(--muted);font-size:14px;margin:4px 0 6px}
 .toolbar{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px}
@@ -65,6 +65,8 @@ footer{font-size:13px;color:var(--muted);margin-top:8px}
       <button class="primary" data-act="addday">Add day</button>
       <button data-act="reset">Clear trip</button>
     </div>
+    <div class="toolbar"><button data-act="export">Export trip</button><button data-act="import">Import trip</button><button data-act="img">Save image</button><button data-act="share" id="sharebtn" hidden>Share</button><button data-act="copy">Copy details</button><input type="file" id="impfile" accept=".json,application/json" hidden></div>
+    <p class="notice" id="notice" role="status"></p>
     <div id="days"></div>
     <footer>Legs marked "live route" come from OpenRouteService (driving-car, no live traffic). Legs marked "estimate" are straight-line × 1.2 at 95 km/h (about 60 mph) and appear when a lookup fails. Routes are cached in your browser, so each leg is fetched once.</footer>
   </main>
@@ -331,10 +333,17 @@ function map(){
  days.forEach((d,di)=>{d.forEach((id,i)=>{if(i==0){if(last!==null)L.push([last,id,di,1])}else L.push([d[i-1],id,di,0])});if(d.length)last=d[d.length-1]});
  L.forEach(([a,b,di,over])=>{const c=cache[pk(a,b)],g=c&&c.g;const pts=g?dec(g).map(p=>PR(p[0],p[1])):[XY[a],XY[b]];
   s+=`<polyline fill="none" stroke="${over?"var(--amber)":COL[di%COL.length]}" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"${g?"":' stroke-dasharray="8 6"'} points="${pts.map(p=>p.join(",")).join(" ")}"/>`});
- const seen={};
+ const seen={},boxes=[],lab=[];
  seq.forEach(([id,di])=>{const x=X(id),y=Y(id);
   s+=`<circle cx="${x}" cy="${y}" r="8" fill="${COL[di%COL.length]}" stroke="#fff" stroke-width="2"/>`;
-  if(!seen[id]){seen[id]=1;const r=x<780;s+=`<text x="${x+(r?12:-12)}" y="${y+5}" font-size="14" font-weight="600" text-anchor="${r?"start":"end"}" fill="var(--ink)" paint-order="stroke" stroke="var(--surface)" stroke-width="4">${P[id][0]}</text>`}});
+  if(!seen[id]){seen[id]=1;lab.push(id)}});
+ lab.forEach(id=>{
+  const x=X(id),y=Y(id),w=P[id][0].length*7.6+4,r=x+12+w<=940,x1=r?x+12:x-12-w;
+  let best=0;
+  for(const dy of [0,-18,18,-36,36,-54,54,-72,72]){const t=y+dy-12,u=y+dy+6;if(!boxes.some(b=>x1<b[2]&&x1+w>b[0]&&t<b[3]&&u>b[1])){best=dy;break}}
+  boxes.push([x1,y+best-12,x1+w,y+best+6]);
+  if(best)s+=`<line x1="${x}" y1="${y}" x2="${r?x1:x1+w}" y2="${y+best-4}" stroke="var(--ink)" stroke-width="1" opacity=".5"/>`;
+  s+=`<text x="${r?x1:x1+w}" y="${y+best+5}" font-size="14" font-weight="600" text-anchor="${r?"start":"end"}" fill="var(--ink)" paint-order="stroke" stroke="var(--surface)" stroke-width="4">${P[id][0]}</text>`});
  $("map").innerHTML=s+"</svg>";
 }
 const setStatus=t=>{status=t;$("status").textContent=t};
@@ -362,6 +371,158 @@ async function fetchMissing(){
  else if(status.startsWith("Fetching"))setStatus("Live routes loaded.");
  render();
 }
+const LIGHT={bg:"#e9eef1",surface:"#ffffff",ink:"#16212b",muted:"#5b6b78",line:"#cdd7de",amber:"#f2a900",sign:"#0b6b4b",danger:"#b42318"};
+const fmtDate=dt=>`${DN[dt.getDay()]} ${dt.getDate()} ${MN[dt.getMonth()]} ${dt.getFullYear()}`;
+const legText=(a,b)=>{const k=dist(a,b);return fmt(k)+(k<3?"":" · "+fm(mins(a,b,k)))};
+const num=n=>Math.round(n).toLocaleString("en-US");
+function tripModel(){
+ let total=0,tmin=0,credits=0,last=null;const seen=new Set(),out=[];
+ days.forEach((d,di)=>{
+  const items=[],dt=dateOf(di);
+  if(d.length&&last!==null){const k=dist(last,d[0]);total+=k;tmin+=mins(last,d[0],k);items.push({t:"over",from:P[last][0],txt:legText(last,d[0])})}
+  d.forEach((id,pi)=>{
+   if(pi>0){const k=dist(d[pi-1],id);total+=k;tmin+=mins(d[pi-1],id,k);items.push({t:"leg",txt:legText(d[pi-1],id)})}
+   items.push({t:"stop",name:P[id][0],st:P[id][1],cr:P[id][4]});
+   if(!seen.has(id)){seen.add(id);credits+=P[id][4]}
+  });
+  if(d.length)last=d[d.length-1];
+  out.push({di,date:dt?fmtDate(dt):"",items});
+ });
+ return{days:out,total,tmin,credits,stops:days.flat().length};
+}
+const driveTxt=M=>M.total?fm(M.tmin).replace("~",""):"0 min";
+const sumLine=M=>`${M.days.length} day${M.days.length==1?"":"s"} · ${M.stops} stop${M.stops==1?"":"s"} · ${M.credits} coaster credit${M.credits==1?"":"s"} · ${num(M.total*.621371)} mi (${num(M.total)} km) · ${driveTxt(M)} driving`;
+function textDetails(){
+ const M=tripModel(),L=["ThrillRoute - USA Road Trip Planning",sumLine(M),""];
+ M.days.forEach(D=>{
+  L.push("Day "+(D.di+1)+(D.date?" - "+D.date:""));
+  if(!D.items.length)L.push("  (no stops yet)");
+  D.items.forEach(it=>{
+   if(it.t=="stop")L.push("  * "+it.name+" ("+it.st+(it.cr?", "+it.cr+" credit"+(it.cr==1?"":"s"):"")+")");
+   else if(it.t=="leg")L.push("      > "+it.txt);
+   else L.push("  Drive from "+it.from+": "+it.txt);
+  });
+  L.push("");
+ });
+ return L.join("\n").trim();
+}
+let noteT;
+const note=t=>{const n=$("notice");if(!n)return;n.textContent=t;clearTimeout(noteT);if(t)noteT=setTimeout(()=>{n.textContent=""},9000)};
+function dl(blob,name){const u=URL.createObjectURL(blob),a=document.createElement("a");a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000)}
+function exportTrip(){
+ const o={app:"ThrillRoute",version:1,startDate:startDate||"",days:days.map(d=>d.map(i=>P[i][0]))};
+ dl(new Blob([JSON.stringify(o,null,2)],{type:"application/json"}),"thrillroute-trip"+(startDate?"-"+startDate:"")+".json");
+ note("Trip exported.");
+}
+function importTrip(text){
+ let o;try{o=JSON.parse(text)}catch(e){return note("That file could not be read as a ThrillRoute trip.")}
+ const arr=Array.isArray(o)?o:o&&o.days;
+ if(!Array.isArray(arr)||!arr.length||arr.length>60||!arr.every(d=>Array.isArray(d)&&d.length<=100&&d.every(n=>typeof n==="string")))return note("That file doesn't look like a ThrillRoute trip.");
+ const byName=new Map(P.map((p,i)=>[nz(p[0]),i])),miss=[];
+ const nd=arr.map(d=>d.map(n=>{const i=byName.get(nz(n));if(i===undefined){miss.push(n);return null}return i}).filter(i=>i!==null));
+ if(!nd.flat().length)return note("None of the stops in that file are in ThrillRoute's list.");
+ if(days.flat().length&&!confirm("Replace your current trip with the imported one?"))return;
+ days=nd;
+ startDate=o&&typeof o.startDate==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(o.startDate)?o.startDate:"";
+ try{localStorage.setItem(KEY+"-start",startDate)}catch(e){}
+ save();render();
+ note("Imported "+nd.length+" day"+(nd.length==1?"":"s")+(miss.length?". Skipped "+miss.length+" unknown stop"+(miss.length==1?"":"s")+": "+miss.slice(0,3).join(", ")+(miss.length>3?"...":""):"."));
+}
+async function copyText(){
+ const t=textDetails();
+ try{await navigator.clipboard.writeText(t)}catch(e){
+  const ta=document.createElement("textarea");ta.value=t;ta.style.cssText="position:fixed;opacity:0";document.body.appendChild(ta);ta.select();
+  let ok=false;try{ok=document.execCommand("copy")}catch(x){}ta.remove();
+  if(!ok)return note("Could not copy. Your browser blocked clipboard access.");
+ }
+ note("Trip details copied.");
+}
+async function buildImage(){
+ const M=tripModel(),W=1200,S=2,pad=48,iw=W-2*pad,L=LIGHT;
+ const HF='"Barlow Condensed","Arial Narrow",Arial,sans-serif',BF='system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif';
+ try{await document.fonts.load('700 40px "Barlow Condensed"')}catch(e){}
+ let img=null,mh=0;
+ const sv=document.querySelector("#map svg");
+ if(sv){
+  const vb=sv.getAttribute("viewBox").split(" ").map(Number);mh=Math.round(iw*vb[3]/vb[2]);
+  const src=sv.outerHTML.replace(/var\(--([a-z]+)\)/g,(m,n)=>L[n]||"#000").replace("<svg ",`<svg xmlns="http://www.w3.org/2000/svg" width="${iw*S}" height="${mh*S}" font-family="system-ui,Segoe UI,Arial,sans-serif" `);
+  const u=URL.createObjectURL(new Blob([src],{type:"image/svg+xml;charset=utf-8"}));
+  img=await new Promise(res=>{const i=new Image();i.onload=()=>res(i);i.onerror=()=>res(null);i.src=u});
+  URL.revokeObjectURL(u);
+ }
+ const hh=100,gap=16,dayHead=46,rowS=30,rowL=24,rowO=26;
+ const dh=D=>dayHead+(D.items.length?D.items.reduce((a,it)=>a+(it.t=="stop"?rowS:it.t=="leg"?rowL:rowO),0):rowS)+14;
+ const H=pad+hh+gap+(img?mh+gap:0)+M.days.reduce((a,D)=>a+dh(D)+gap,0)+24+pad;
+ const c=document.createElement("canvas");c.width=W*S;c.height=H*S;
+ const x=c.getContext("2d");x.scale(S,S);x.textBaseline="alphabetic";
+ const rr=(x0,y0,w,h,r)=>{x.beginPath();x.moveTo(x0+r,y0);x.arcTo(x0+w,y0,x0+w,y0+h,r);x.arcTo(x0+w,y0+h,x0,y0+h,r);x.arcTo(x0,y0+h,x0,y0,r);x.arcTo(x0,y0,x0+w,y0,r);x.closePath()};
+ const fit=(t,mw)=>{if(x.measureText(t).width<=mw)return t;while(t.length>1&&x.measureText(t+"…").width>mw)t=t.slice(0,-1);return t+"…"};
+ x.fillStyle=L.bg;x.fillRect(0,0,W,H);
+ rr(pad,pad,iw,hh,14);x.fillStyle=L.sign;x.fill();
+ x.fillStyle="#fff";x.font=`700 54px ${HF}`;x.fillText("ThrillRoute",pad+26,pad+62);
+ x.font=`16px ${BF}`;x.fillStyle="rgba(255,255,255,.88)";x.fillText("USA Road Trip Planning",pad+28,pad+86);
+ const st=[[String(M.days.length),"days"],[String(M.stops),"stops"],[String(M.credits),"coaster credits"],[num(M.total*.621371)+" mi",num(M.total)+" km"],[driveTxt(M),"drive time"]],cw=140,sx=W-pad-20-st.length*cw;
+ st.forEach(([v,l],i)=>{x.fillStyle="#fff";x.font=`700 32px ${HF}`;x.fillText(v,sx+i*cw,pad+52);x.font=`14px ${BF}`;x.fillStyle="rgba(255,255,255,.88)";x.fillText(l,sx+i*cw,pad+74)});
+ let y=pad+hh+gap;
+ if(img){
+  x.save();rr(pad,y,iw,mh,12);x.fillStyle=L.surface;x.fill();x.clip();x.drawImage(img,pad,y,iw,mh);x.restore();
+  rr(pad,y,iw,mh,12);x.strokeStyle=L.line;x.lineWidth=1;x.stroke();y+=mh+gap;
+ }
+ M.days.forEach(D=>{
+  const h=dh(D),col=COL[D.di%COL.length];
+  rr(pad,y,iw,h,12);x.fillStyle=L.surface;x.fill();
+  x.save();rr(pad,y,iw,h,12);x.clip();x.fillStyle=col;x.fillRect(pad,y,8,h);x.restore();
+  rr(pad,y,iw,h,12);x.strokeStyle=L.line;x.lineWidth=1;x.stroke();
+  x.fillStyle=L.ink;x.font=`700 30px ${HF}`;const t="Day "+(D.di+1);x.fillText(t,pad+28,y+34);
+  if(D.date){const w=x.measureText(t).width;x.fillStyle=L.sign;x.font=`600 18px ${BF}`;x.fillText(D.date,pad+28+w+14,y+33)}
+  let ry=y+dayHead;
+  if(!D.items.length){x.fillStyle=L.muted;x.font=`italic 16px ${BF}`;x.fillText("No stops yet",pad+28,ry+20)}
+  D.items.forEach(it=>{
+   if(it.t=="stop"){
+    x.beginPath();x.arc(pad+36,ry+14,6,0,7);x.fillStyle=col;x.fill();
+    const sub=it.st+(it.cr?" · "+it.cr+" credit"+(it.cr==1?"":"s"):"");
+    x.font=`15px ${BF}`;const sw=x.measureText(sub).width;
+    x.font=`600 19px ${BF}`;const nm=fit(it.name,iw-54-28-sw-14);x.fillStyle=L.ink;x.fillText(nm,pad+54,ry+20);
+    const nw=x.measureText(nm).width;x.font=`15px ${BF}`;x.fillStyle=L.muted;x.fillText(sub,pad+54+nw+10,ry+20);ry+=rowS;
+   }else if(it.t=="leg"){
+    x.save();x.strokeStyle=col;x.lineWidth=2;x.setLineDash([3,3]);x.beginPath();x.moveTo(pad+36,ry-8);x.lineTo(pad+36,ry+rowL-2);x.stroke();x.restore();
+    x.font=`15px ${BF}`;x.fillStyle=L.muted;x.fillText(fit("↓  "+it.txt,iw-54-28),pad+54,ry+14);ry+=rowL;
+   }else{
+    x.font=`600 15px ${BF}`;x.fillStyle="#b45309";x.fillText(fit("Overnight drive from "+it.from+": "+it.txt,iw-56),pad+28,ry+16);ry+=rowO;
+   }
+  });
+  y+=h+gap;
+ });
+ x.font=`14px ${BF}`;x.fillStyle=L.muted;
+ x.fillText("Planned with ThrillRoute"+(/^https?:$/.test(location.protocol)?" · "+location.host+location.pathname.replace(/index\.html$/,""):""),pad,y+12);
+ return c;
+}
+async function tools(a){
+ if(a=="export")return exportTrip();
+ if(a=="import")return $("impfile").click();
+ if(a=="copy")return copyText();
+ if(!days.flat().length)return note("Add a stop first.");
+ note("Making your image...");
+ try{
+  const c=await buildImage(),blob=await new Promise(r=>c.toBlob(r,"image/png"));if(!blob)throw 0;
+  const name="thrillroute-trip.png";
+  if(a=="share"){
+   const f=new File([blob],name,{type:"image/png"});
+   if(navigator.canShare&&navigator.canShare({files:[f]})){
+    try{await navigator.share({files:[f],title:"My ThrillRoute trip",text:sumLine(tripModel())})}catch(e){if(e&&e.name!=="AbortError")throw e}
+    note("");return;
+   }
+   dl(blob,name);note("Sharing isn't available in this browser, so the image was saved instead.");return;
+  }
+  dl(blob,name);note("Image saved.");
+ }catch(e){note("Could not make the image.")}
+}
+if(navigator.share)$("sharebtn").hidden=false;
+$("impfile").addEventListener("change",async e=>{
+ const f=e.target.files[0];e.target.value="";if(!f)return;
+ if(f.size>1e6)return note("That file is too large to be a trip.");
+ importTrip(await f.text());
+});
 document.addEventListener("input",e=>{
  const t=e.target;if(!t.matches||!t.matches("input[data-q]"))return;
  const d=t.dataset.q,sel=$("sel"+d);
@@ -383,6 +544,7 @@ document.addEventListener("change",e=>{
 document.addEventListener("click",e=>{
  const b=e.target.closest("button[data-act]");if(!b)return;
  const a=b.dataset.act,d=+b.dataset.d,p=+b.dataset.p;
+ if(["export","import","img","share","copy"].includes(a)){tools(a);return}
  if(a=="addday")days.push([]);
  else if(a=="rmday")days.splice(d,1);
  else if(a=="add"){const v=$("sel"+d).value;if(v==="")return;days[d].push(+v)}
